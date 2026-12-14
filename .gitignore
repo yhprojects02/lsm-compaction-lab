@@ -1,0 +1,17 @@
+# Secrets & local runtime config
+.env
+.env.local
+
+# Compiled binaries & build artifacts
+lsm-compaction-lab
+lsm-tests
+*.o
+*.out
+*.exe
+build/
+
+# IDE & OS clutter
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LSM Compaction Lab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/" class="brand">LSM Compaction Lab</a>
+      <nav class="topnav" aria-label="Workspace sections">
+        <a href="#scoreboard">Amplification</a>
+        <a href="#topology">Level Topology</a>
+        <a href="#tracer">Lookup Tracer</a>
+        <a href="#history">Run History</a>
+      </nav>
+      <div class="runtime-status" id="runtimeStatus">Engine: C++20</div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="intro-band" aria-label="Workbench controls">
+      <div class="intro-head">
+        <h1>Compare Leveled and Size-Tiered LSM compaction in real time</h1>
+        <p class="intro-copy">Stream writes, overwrites, and deletes through two C++20 storage engines side by side to measure write, space, and read amplification plus Bloom filter I/O savings.</p>
+      </div>
+
+      <form class="control-strip" id="simForm">
+        <div class="control-group control-wide">
+          <label for="presetSelect">Workload preset</label>
+          <select id="presetSelect" name="presetId"></select>
+        </div>
+
+        <div class="control-group">
+          <label for="opsRange">Operations <span class="mono-val" id="opsValue">320</span></label>
+          <input type="range" id="opsRange" min="120" max="600" step="20" value="320" />
+        </div>
+
+        <div class="control-group">
+          <label for="memRange">MemTable limit <span class="mono-val" id="memValue">24</span></label>
+          <input type="range" id="memRange" min="14" max="48" step="2" value="24" />
+        </div>
+
+        <div class="control-group">
+          <span class="control-label">Bloom filter (bits per key)</span>
+          <div class="segmented" id="bpkSegment" role="radiogroup" aria-label="Bloom filter bits per key">
+            <label><input type="radio" name="bpk" value="0" /><span>Off</span></label>
+            <label><input type="radio" name="bpk" value="4" /><span>4</span></label>
+            <label><input type="radio" name="bpk" value="8" /><span>8</span></label>
+            <label><input type="radio" name="bpk" value="10" checked /><span>10</span></label>
+            <label><input type="radio" name="bpk" value="16" /><span>16</span></label>
+          </div>
+        </div>
+
+        <div class="control-action">
+          <button type="submit" class="btn-primary" id="runBtn">Run workload</button>
+        </div>
+      </form>
+      <p class="preset-summary" id="presetSummary"></p>
+    </section>
+
+    <section class="panel" id="scoreboard">
+      <div class="panel-head">
+        <h2>Amplification comparison</h2>
+        <p class="verdict-line" id="winnerNote">Loading engine telemetry...</p>
+      </div>
+
+      <div class="table-wrap">
+        <table class="metrics-table">
+          <thead>
+            <tr>
+              <th>Metric</th>
+              <th>Leveled (RocksDB style)</th>
+              <th>Size-Tiered (Cassandra style)</th>
+              <th>Trade-off impact</th>
+            </tr>
+          </thead>
+          <tbody id="metricsBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" id="topology">
+      <div class="panel-head panel-head-split">
+        <div>
+          <h2>SSTable level topology</h2>
+          <p class="section-sub">Each block represents an immutable SSTable positioned across the key range. Copper segments show uncollected delete tombstones.</p>
+        </div>
+        <div class="segmented" id="strategySegment" role="radiogroup" aria-label="Inspect compaction topology">
+          <label><input type="radio" name="viewStrategy" value="leveled" checked /><span>Leveled</span></label>
+          <label><input type="radio" name="viewStrategy" value="size_tiered" /><span>Size-Tiered</span></label>
+        </div>
+      </div>
+
+      <div class="topology-canvas" id="topologyCanvas"></div>
+
+      <div class="compaction-log-wrap">
+        <h3>Recent compaction merges</h3>
+        <div class="table-wrap">
+          <table class="compact-table">
+            <thead>
+              <tr>
+                <th>Step</th>
+                <th>Transition</th>
+                <th>Tables merged</th>
+                <th>Bytes rewritten</th>
+                <th>Shadowed dropped</th>
+                <th>Tombstones swept</th>
+              </tr>
+            </thead>
+            <tbody id="compactionLogBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="tracer">
+      <div class="panel-head">
+        <h2>Point-lookup and Bloom filter tracer</h2>
+        <p class="section-sub">Inspect how a single key lookup descends from MemTable through L0 to L3, skipping SSTables via key-range fences and Bloom filters.</p>
+      </div>
+
+      <form class="trace-bar" id="traceForm">
+        <div class="control-group trace-input-group">
+          <label for="traceKeyInput">Lookup key</label>
+          <input type="text" id="traceKeyInput" value="order:0012" placeholder="order:0012" />
+        </div>
+        <div class="control-group">
+          <label for="traceStrategySelect">Engine strategy</label>
+          <select id="traceStrategySelect">
+            <option value="leveled">Leveled</option>
+            <option value="size_tiered">Size-Tiered</option>
+          </select>
+        </div>
+        <div class="control-action">
+          <button type="submit" class="btn-primary" id="traceBtn">Trace key</button>
+        </div>
+      </form>
+
+      <div class="sample-keys-row" id="sampleKeysRow"></div>
+
+      <div class="trace-summary" id="traceSummary"></div>
+
+      <div class="table-wrap">
+        <table class="compact-table">
+          <thead>
+            <tr>
+              <th>Layer</th>
+              <th>Key fence</th>
+              <th>Verdict</th>
+              <th>Disk I/O</th>
+              <th>Explanation</th>
+            </tr>
+          </thead>
+          <tbody id="traceBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" id="history">
+      <div class="panel-head">
+        <h2>Saved experiment runs</h2>
+        <p class="section-sub">Persisted in PostgreSQL schema <code>lsm_compaction_lab</code> with automatic in-memory fallback when offline.</p>
+      </div>
+      <div class="table-wrap">
+        <table class="compact-table">
+          <thead>
+            <tr>
+              <th>Run</th>
+              <th>Preset</th>
+              <th>Ops / Mem / BPK</th>
+              <th>Leveled WA / SA / RA</th>
+              <th>Tiered WA / SA / RA</th>
+              <th>Bloom I/O saved</th>
+            </tr>
+          </thead>
+          <tbody id="historyBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
